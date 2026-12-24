@@ -1,0 +1,99 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Quiz Hub</title><style>
+:root{color-scheme:light dark;--bg:#f3f7f6;--card:#fff;--ink:#14302e;--line:#cfdedb;--acc:#0b6e69}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1e1d;--card:#172b29;--ink:#e3efed;--line:#2d4845;--acc:#4fc3b8}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column}
+main{max-width:720px;width:100%;margin:auto;padding:12px;box-sizing:border-box;overflow:auto;flex:1}
+h1{font:600 1.7rem Georgia,serif;margin:.3em 0}button,.f{font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 14px;min-height:44px;cursor:pointer;box-sizing:border-box}
+.p,.on{background:var(--acc);border-color:var(--acc);color:var(--bg)}.bar{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.row{display:flex;gap:6px;margin:8px 0}.row .o{flex:1;text-align:left;overflow-wrap:anywhere}[hidden]{display:none!important}
+#view{display:none;flex:1;flex-direction:column}#view .bar{padding:0 8px;align-items:center}iframe{border:0;flex:1;width:100%}
+</style></head><body>
+<main id="home"><h1>My Quiz Hub</h1>
+<div class="bar"><button class="p" id="in" hidden>Sign in with Google</button><label class="f" id="addL" hidden>Add quiz files <input type="file" id="add" multiple accept=".html,.htm,.txt,.url" hidden></label><button id="out" hidden>Sign out</button></div>
+<p id="msg" role="status">Starting…</p><div class="bar" id="tabs"></div><div id="list"></div></main>
+<div id="view"><div class="bar"><button id="back">Back to subjects</button><button id="ext" hidden>Open in browser</button><span id="name"></span></div><iframe id="fr" title="Quiz"></iframe></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id),say=t=>$('msg').textContent=t;
+const PART=900000;
+let user,root,quizzes={},tab='All',current=null,unsub=[],remote={},base={},ready=false,busy=false,idb;
+
+/* local cache of quiz files, so they are downloaded only once per device */
+const rq=r=>new Promise((y,n)=>{r.onsuccess=()=>y(r.result);r.onerror=()=>n(r.error)});
+const openDB=()=>{const r=indexedDB.open('quizhubsync',1);r.onupgradeneeded=()=>r.result.createObjectStore('q');return rq(r)};
+const cache=(mode)=>idb.transaction('q',mode).objectStore('q');
+
+/* large text is stored in pieces, because one database record holds about 1 MB */
+async function upload(ref,text){const bytes=new TextEncoder().encode(text),ver=Date.now().toString(36)+Math.random().toString(36).slice(2,6),parts=Math.ceil(bytes.length/PART);
+ for(let i=0;i<parts;i++)await ref.collection('parts').doc(ver+'_'+i).set({d:firebase.firestore.Blob.fromUint8Array(bytes.slice(i*PART,(i+1)*PART))});
+ return{ver,parts}}
+async function download(ref,m){const got=[];for(let i=0;i<m.parts;i++){const s=await ref.collection('parts').doc(m.ver+'_'+i).get();got.push(s.data().d.toUint8Array())}
+ return new Blob(got).text()}
+async function drop(ref,m){for(let i=0;m&&i<(m.parts||0);i++)await ref.collection('parts').doc(m.ver+'_'+i).delete()}
+
+/* progress sync: mirrors what the quizzes save in this browser */
+const mine=k=>!k.startsWith('hub_')&&!k.startsWith('firebase');
+const hash=s=>{if(s===null)return'-';let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))|0;return s.length+':'+h};
+const kid=k=>encodeURIComponent(k).replace(/\./g,'%2E');
+const saveBase=()=>localStorage.setItem('hub_base_'+user.uid,JSON.stringify(base));
+async function push(){if(!ready||busy||!user)return;busy=true;
+ try{const keys=new Set([...Object.keys(localStorage).filter(mine),...Object.keys(base)]);
+  for(const k of keys){const v=localStorage.getItem(k),h=hash(v);if(base[k]===h||(v===null&&base[k]===undefined))continue;
+   const ref=root.collection('progress').doc(kid(k)),old=remote[k];let m={k,h};
+   if(v!==null){if(v.length<250000)m.v=v;else Object.assign(m,await upload(ref,v))}
+   await ref.set(m);await drop(ref,old);remote[k]=m;base[k]=h;saveBase()}
+ }catch(e){say('Not synced yet: '+e.message)}busy=false}
+async function pull(snap){while(busy)await new Promise(r=>setTimeout(r,200));busy=true;let changed=false;
+ try{for(const d of snap.docs){const m=d.data(),k=m.k;remote[k]=m;const local=localStorage.getItem(k);
+   if(hash(local)===m.h){base[k]=m.h;continue}
+   if(base[k]===m.h)continue;                                   /* only this device changed */
+   if(base[k]!==undefined&&hash(local)!==base[k])continue;      /* both changed: this device wins */
+   if(m.h==='-')localStorage.removeItem(k);else localStorage.setItem(k,m.v!==undefined?m.v:await download(d.ref,m));
+   base[k]=m.h;changed=true}
+  saveBase();ready=true;
+ }catch(e){say('Could not sync progress: '+e.message)}busy=false;
+ if(changed&&current)show(current);push()}
+
+/* quiz list */
+function guess(n){const w=n.replace(/\.\w+$/,'').replace(/^[\d_\-\s]+/,'').split(/[_\-\s]+/)[0]||'Other';return w.length<4?w.toUpperCase():w[0].toUpperCase()+w.slice(1).toLowerCase()}
+async function addOne(id,name,extra){const ref=root.collection('quizzes').doc(id),old=quizzes[id];
+ await ref.set({name,sub:old&&!old.deleted?old.sub:guess(name),...extra});if(old)await drop(ref,old)}
+async function addFile(f){const n=f.name;
+ if(/\.html?$/i.test(n)){if(n==='My_Quiz_Hub.html'||n==='index.html')return 0;const ref=root.collection('quizzes').doc(kid(n)),text=await f.text(),m=await upload(ref,text);
+  await cache('readwrite').put({ver:m.ver,text},ref.path);await addOne(kid(n),n,m);return 1}
+ const links=(await f.text()).match(/https?:\/\/\S+/g)||[];for(const[i,url]of links.entries())await addOne(kid(n+i),n+(links.length>1?' '+(i+1):''),{url});return links.length}
+function el(t,x,c,f){const e=document.createElement(t);e.textContent=x;if(c)e.className=c;e.onclick=f;return e}
+function draw(){const ids=Object.keys(quizzes).filter(i=>!quizzes[i].deleted).sort(),subs=['All',...new Set(ids.map(i=>quizzes[i].sub))];if(!subs.includes(tab))tab='All';
+ $('tabs').replaceChildren(...(user?subs.map(s=>el('button',s,s===tab?'on':'',()=>{tab=s;draw()})):[]));
+ $('list').replaceChildren(...ids.filter(i=>tab==='All'||quizzes[i].sub===tab).map(i=>{const q=quizzes[i],r=el('div','','row'),ref=root.collection('quizzes').doc(i);
+  r.append(el('button',q.name.replace(/\.html?$/i,'').replace(/_/g,' '),'o',()=>show(i)),
+  el('button','Subject','',()=>{const s=prompt('Subject for this quiz',q.sub);if(s&&s.trim())ref.set({...q,sub:s.trim()})}),
+  el('button','Remove','',async()=>{if(confirm('Remove this quiz from all your devices?')){await ref.set({name:q.name,sub:q.sub,deleted:true});await drop(ref,q)}}));return r}));
+ if(user&&!ids.length)$('list').textContent='No quizzes yet. Tap Add quiz files.'}
+async function show(id){const q=quizzes[id];if(!q||q.deleted)return;const f=$('fr');$('name').textContent=q.name;$('ext').hidden=!q.url;$('ext').onclick=()=>window.open(q.url,'_blank');
+ try{let text;if(!q.url){const ref=root.collection('quizzes').doc(id),c=await rq(cache('readonly').get(ref.path));
+   if(c&&c.ver===q.ver)text=c.text;else{say('Downloading '+q.name+'…');text=await download(ref,q);await rq(cache('readwrite').put({ver:q.ver,text},ref.path));say('Synced.')}}
+  current=id;f.removeAttribute('src');f.removeAttribute('srcdoc');if(q.url)f.src=q.url;else f.srcdoc=text;$('home').style.display='none';$('view').style.display='flex'
+ }catch(e){say('Could not open it. Check your internet and try again.')}}
+$('back').onclick=()=>{current=null;$('fr').removeAttribute('src');$('fr').srcdoc='';$('view').style.display='none';$('home').style.display='';push()};
+$('add').onchange=async e=>{let n=0;try{for(const f of e.target.files){say('Uploading '+f.name+'… keep this page open.');n+=await addFile(f)}say(n+' quiz(zes) added.')}catch(err){say('Upload failed: '+err.message)}e.target.value=''};
+
+(async()=>{try{
+ if(!window.firebase)return say('Could not load sync. Check your internet and reload.');
+ if(HUB_CONFIG.apiKey==='PASTE_HERE')return say('Setup needed: add your Firebase values to config.js.');
+ idb=await openDB();firebase.initializeApp(HUB_CONFIG);const auth=firebase.auth(),db=firebase.firestore();
+ $('in').onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>say('Sign-in failed: '+e.message));
+ $('out').onclick=async()=>{await push();auth.signOut()};
+ auth.onAuthStateChanged(u=>{unsub.forEach(f=>f());unsub=[];user=u;ready=false;quizzes={};remote={};
+  $('in').hidden=!!u;$('out').hidden=$('addL').hidden=!u;
+  if(!u){say('Sign in with the same Google account on every device.');return draw()}
+  root=db.collection('users').doc(u.uid);base=JSON.parse(localStorage.getItem('hub_base_'+u.uid)||'{}');say('Signed in as '+u.email);
+  const fail=e=>say('Sync error: '+e.message);
+  unsub.push(root.collection('quizzes').onSnapshot(s=>{quizzes={};s.docs.forEach(d=>quizzes[d.id]=d.data());draw()},fail),
+             root.collection('progress').onSnapshot({includeMetadataChanges:true},s=>{if(!s.metadata.fromCache)pull(s)},fail))});
+ setInterval(push,3000);document.addEventListener('visibilitychange',()=>{if(document.hidden)push()});
+}catch(e){say('Could not start: '+e.message)}})();
+</script></body></html>
