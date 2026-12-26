@@ -1,16 +1,24 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Quiz Hub</title><style>
-:root{color-scheme:light dark;--bg:#f3f7f6;--card:#fff;--ink:#14302e;--line:#cfdedb;--acc:#0b6e69}
-@media(prefers-color-scheme:dark){:root{--bg:#0f1e1d;--card:#172b29;--ink:#e3efed;--line:#2d4845;--acc:#4fc3b8}}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column}
-main{max-width:720px;width:100%;margin:auto;padding:12px;box-sizing:border-box;overflow:auto;flex:1}
-h1{font:600 1.7rem Georgia,serif;margin:.3em 0}button,.f{font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 14px;min-height:44px;cursor:pointer;box-sizing:border-box}
-.p,.on{background:var(--acc);border-color:var(--acc);color:var(--bg)}.bar{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
-.row{display:flex;gap:6px;margin:8px 0}.row .o{flex:1;text-align:left;overflow-wrap:anywhere}[hidden]{display:none!important}
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Quiz Hub</title><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"><style>
+:root{color-scheme:light dark;--bg:#f8f9fa;--card:#fff;--ink:#1a1a2e;--muted:#5f6770;--line:#dee2e6;--acc:#4361ee;--on:#fff;--hover:#4cc9f0;--shadow:0 4px 12px rgba(0,0,0,.08)}
+@media(prefers-color-scheme:dark){:root{--bg:#12121f;--card:#1e1e33;--ink:#f1f2f8;--muted:#a9adc1;--line:#34344f;--acc:#8b9cff;--on:#12121f;--shadow:0 4px 12px rgba(0,0,0,.35)}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column}
+main{width:100%;overflow:auto;flex:1}.wrap{max-width:720px;margin:auto;padding:12px;box-sizing:border-box}
+header{background:linear-gradient(135deg,#5564c9,#764ba2);color:#fff;border-radius:20px;padding:24px 16px;text-align:center}
+h1{font-size:2rem;font-weight:700;margin:0}header p{margin:4px 0 0}
+button,.f{font:inherit;font-weight:500;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 14px;min-height:44px;cursor:pointer;box-sizing:border-box}
+.p,.on{background:var(--acc);border-color:var(--acc);color:var(--on)}.bar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+#tabs .on{box-shadow:var(--shadow)}
+.card{background:var(--card);border-radius:12px;border-left:5px solid var(--acc);box-shadow:var(--shadow);padding:14px;margin:14px 0;transition:transform .2s,border-color .2s}
+.card:hover{transform:translateY(-3px);border-left-color:var(--hover)}
+.card .o{display:block;width:100%;text-align:left;border:0;padding:0;font-size:1.15rem;font-weight:600;overflow-wrap:anywhere}
+.meta{color:var(--muted);font-size:.85rem}.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.acts button{font-size:.85rem}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){.card{transition:none}.card:hover{transform:none}}
 #view{display:none;flex:1;flex-direction:column}#view .bar{padding:0 8px;align-items:center}iframe{border:0;flex:1;width:100%}
 </style></head><body>
-<main id="home"><h1>My Quiz Hub</h1>
+<main id="home"><div class="wrap"><header><h1>My Quiz Hub</h1><p>Pick a subject and start practising.</p></header>
 <div class="bar"><button class="p" id="in" hidden>Sign in with Google</button><label class="f" id="addL" hidden>Add quiz files <input type="file" id="add" multiple accept=".html,.htm,.txt,.url" hidden></label><button id="out" hidden>Sign out</button></div>
-<p id="msg" role="status">Starting…</p><div class="bar" id="tabs"></div><div id="list"></div></main>
+<p id="msg" role="status">Starting…</p><div class="bar" id="tabs"></div><div id="list"></div></div></main>
 <div id="view"><div class="bar"><button id="back">Back to subjects</button><button id="ext" hidden>Open in browser</button><span id="name"></span></div><iframe id="fr" title="Quiz"></iframe></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -68,8 +76,9 @@ async function addFile(f){const n=f.name;
 function el(t,x,c,f){const e=document.createElement(t);e.textContent=x;if(c)e.className=c;e.onclick=f;return e}
 function draw(){const ids=Object.keys(quizzes).filter(i=>!quizzes[i].deleted).sort(),subs=['All',...new Set(ids.map(i=>quizzes[i].sub))];if(!subs.includes(tab))tab='All';
  $('tabs').replaceChildren(...(user?subs.map(s=>el('button',s,s===tab?'on':'',()=>{tab=s;draw()})):[]));
- $('list').replaceChildren(...ids.filter(i=>tab==='All'||quizzes[i].sub===tab).map(i=>{const q=quizzes[i],r=el('div','','row'),ref=root.collection('quizzes').doc(i);
-  r.append(el('button',q.name.replace(/\.html?$/i,'').replace(/_/g,' '),'o',()=>show(i)),
+ $('list').replaceChildren(...ids.filter(i=>tab==='All'||quizzes[i].sub===tab).map(i=>{const q=quizzes[i],r=el('div','','card'),acts=el('div','','acts'),ref=root.collection('quizzes').doc(i);
+  r.append(el('button',q.name.replace(/\.html?$/i,'').replace(/_/g,' '),'o',()=>show(i)),el('div',q.sub,'meta'),acts);
+  acts.append(el('button','Start','p',()=>show(i)),
   el('button','Subject','',()=>{const s=prompt('Subject for this quiz',q.sub);if(s&&s.trim())ref.set({...q,sub:s.trim()})}),
   el('button','Remove','',async()=>{if(confirm('Remove this quiz from all your devices?')){await ref.set({name:q.name,sub:q.sub,deleted:true});await drop(ref,q)}}));return r}));
  if(user&&!ids.length)$('list').textContent='No quizzes yet. Tap Add quiz files.'}
