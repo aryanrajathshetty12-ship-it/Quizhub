@@ -1,20 +1,30 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Quiz Hub</title><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"><style>
-:root{color-scheme:light dark;--bg:#f8f9fa;--card:#fff;--ink:#1a1a2e;--muted:#5f6770;--line:#dee2e6;--acc:#4361ee;--on:#fff;--hover:#4cc9f0;--shadow:0 4px 12px rgba(0,0,0,.08)}
-@media(prefers-color-scheme:dark){:root{--bg:#12121f;--card:#1e1e33;--ink:#f1f2f8;--muted:#a9adc1;--line:#34344f;--acc:#8b9cff;--on:#12121f;--shadow:0 4px 12px rgba(0,0,0,.35)}}
+:root{color-scheme:light dark;--bg:#f8f9fa;--card:#fff;--ink:#1a1a2e;--muted:#5f6770;--line:#dee2e6;--acc:#4a6fa5;--on:#fff;--hover:#4fc3f7;--shadow:0 4px 12px rgba(0,0,0,.08)}
+@media(prefers-color-scheme:dark){:root{--bg:#12121f;--card:#1e1e33;--ink:#f1f2f8;--muted:#a9adc1;--line:#34344f;--acc:#8fb4e8;--on:#12121f;--shadow:0 4px 12px rgba(0,0,0,.35)}}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column}
 main{width:100%;overflow:auto;flex:1}.wrap{max-width:720px;margin:auto;padding:12px;box-sizing:border-box}
-header{background:linear-gradient(135deg,#5564c9,#764ba2);color:#fff;border-radius:20px;padding:24px 16px;text-align:center}
+header{background:var(--card);border-radius:12px;box-shadow:var(--shadow);padding:20px 16px;text-align:center}h1{color:var(--acc)}
 h1{font-size:2rem;font-weight:700;margin:0}header p{margin:4px 0 0}
 button,.f{font:inherit;font-weight:500;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 14px;min-height:44px;cursor:pointer;box-sizing:border-box}
 .p,.on{background:var(--acc);border-color:var(--acc);color:var(--on)}.bar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 #tabs .on{box-shadow:var(--shadow)}
-.card{background:var(--card);border-radius:12px;border-left:5px solid var(--acc);box-shadow:var(--shadow);padding:14px;margin:14px 0;transition:transform .2s,border-color .2s}
+.card{background:var(--card);border-radius:12px;border-left:3px solid var(--acc);box-shadow:var(--shadow);padding:14px;margin:14px 0;transition:transform .2s,border-color .2s}
 .card:hover{transform:translateY(-3px);border-left-color:var(--hover)}
 .card .o{display:block;width:100%;text-align:left;border:0;padding:0;font-size:1.15rem;font-weight:600;overflow-wrap:anywhere}
 .meta{color:var(--muted);font-size:.85rem}.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.acts button{font-size:.85rem}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){.card{transition:none}.card:hover{transform:none}}
 #view{display:none;flex:1;flex-direction:column}#view .bar{padding:0 8px;align-items:center}iframe{border:0;flex:1;width:100%}
+
+/* Matrix theme */
+:root{color-scheme:dark;--bg:#000;--card:rgba(0,14,0,.88);--ink:#d7ffd7;--muted:#3f3;--line:#0a0;--acc:#0f0;--on:#000;--hover:#0ff;--shadow:0 0 10px rgba(0,255,0,.45)}
+body,button,.f{font-family:'Courier New',monospace}
+#rain{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+header{border:1px solid #0f0;border-radius:4px}h1{color:#0f0;text-shadow:0 0 6px #0f0,0 0 14px #0f0}
+.sh{font:600 .95rem/1.9 "Noto Sans Devanagari",sans-serif;color:#9f9;margin:12px 0 0;padding-top:8px;border-top:1px solid #0a0}
+.wrap{padding-right:28px}
+#msg{background:var(--card);padding:4px 8px}
+.card,button,.f{border-radius:2px}.p,.on{font-weight:700;text-transform:uppercase}
 </style></head><body>
 <main id="home"><div class="wrap"><header><h1>My Quiz Hub</h1><p>Pick a subject and start practising.</p></header>
 <div class="bar"><button class="p" id="in" hidden>Sign in with Google</button><label class="f" id="addL" hidden>Add quiz files <input type="file" id="add" multiple accept=".html,.htm,.txt,.url" hidden></label><button id="out" hidden>Sign out</button></div>
@@ -105,4 +115,22 @@ $('add').onchange=async e=>{let n=0;try{for(const f of e.target.files){say('Uplo
              root.collection('progress').onSnapshot({includeMetadataChanges:true},s=>{if(!s.metadata.fromCache)pull(s)},fail))});
  setInterval(push,3000);document.addEventListener('visibilitychange',()=>{if(document.hidden)push()});
 }catch(e){say('Could not start: '+e.message)}})();
-</script></body></html>
+</script><canvas id="rain" aria-hidden="true"></canvas>
+<script>
+(()=>{const c=document.getElementById('rain'),x=c.getContext('2d');
+const verses=['विद्या ददाति विनयं विनयाद् याति पात्रताम्। पात्रत्वाद्धनमाप्नोति धनाद्धर्मं ततः सुखम्॥',
+'न चोरहार्यं न च राजहार्यं न भ्रातृभाज्यं न च भारकारि। व्यये कृते वर्धत एव नित्यं विद्याधनं सर्वधनप्रधानम्॥',
+'न हि ज्ञानेन सदृशं पवित्रमिह विद्यते॥','सा विद्या या विमुक्तये॥'];
+/* split into whole syllables so vowel signs stay attached */
+const split=t=>{const g=window.Intl&&Intl.Segmenter?[...new Intl.Segmenter('sa').segment(t)].map(o=>o.segment):t.match(/\P{M}\p{M}*/gu),o=[];
+for(const u of g){if(o.length&&o[o.length-1].endsWith('\u094D'))o[o.length-1]+=u;else o.push(u)}return o};
+const lines=verses.map(split),W=26,H=22;let d=[];
+const mix=lines.flatMap(v=>[...split('आर्यन रजत शेट्टी '),...v,' ']);
+const col=(i)=>({t:i===Math.floor(c.width/W)-1?mix:lines[i%lines.length],n:0,y:Math.floor(Math.random()*c.height/H)});
+const size=()=>{c.width=innerWidth;c.height=innerHeight;d=Array.from({length:Math.floor(c.width/W)},(_,i)=>col(i))};
+const step=()=>{x.fillStyle='rgba(0,0,0,.07)';x.fillRect(0,0,c.width,c.height);x.fillStyle='#0c0';x.font='15px "Noto Sans Devanagari",sans-serif';x.textAlign='center';
+d.forEach((k,i)=>{x.fillText(k.t[k.n%k.t.length],i*W+W/2,k.y*H);k.n++;k.y++;if(k.y*H>c.height+H&&Math.random()>.9)k.y=0})};
+addEventListener('resize',size);size();for(let i=0;i<60;i++)step();
+if(!matchMedia('(prefers-reduced-motion:reduce)').matches)setInterval(()=>{if(!document.hidden&&document.getElementById('view').style.display!=='flex')step()},140)})();
+</script>
+</body></html>
